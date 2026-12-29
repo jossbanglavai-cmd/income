@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global website branding and header/login logo configuration.",
+      "type": "object",
+      "properties": {
+        "websiteName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "headerLogoUrl": { "type": "string", "maxLength": 500 },
+        "loginLogoUrl": { "type": "string", "maxLength": 500 },
+        "faviconUrl": { "type": "string", "maxLength": 500 },
+        "announcement": { "type": "string", "maxLength": 280 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["websiteName", "updatedAt"]
+    },
+    "WithdrawalSettings": {
+      "title": "WithdrawalSettings",
+      "description": "Global withdrawal rules and bKash/Nagad payout configuration.",
+      "type": "object",
+      "properties": {
+        "minAmount": { "type": "number" },
+        "maxAmount": { "type": "number" },
+        "dailyMaxAmount": { "type": "number" },
+        "minApprovedSales": { "type": "number" },
+        "minEarningsRequired": { "type": "number" },
+        "globalFeeType": { "type": "string", "enum": ["fixed", "percentage"] },
+        "globalFeeValue": { "type": "number" },
+        "processingTime": { "type": "string", "maxLength": 100 },
+        "bkashEnabled": { "type": "boolean" },
+        "bkashName": { "type": "string", "maxLength": 40 },
+        "bkashLogoUrl": { "type": "string", "maxLength": 500 },
+        "bkashInstructions": { "type": "string", "maxLength": 500 },
+        "bkashFeeType": { "type": "string", "enum": ["fixed", "percentage"] },
+        "bkashFeeValue": { "type": "number" },
+        "nagadEnabled": { "type": "boolean" },
+        "nagadName": { "type": "string", "maxLength": 40 },
+        "nagadLogoUrl": { "type": "string", "maxLength": 500 },
+        "nagadInstructions": { "type": "string", "maxLength": 500 },
+        "nagadFeeType": { "type": "string", "enum": ["fixed", "percentage"] },
+        "nagadFeeValue": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["minAmount", "maxAmount", "dailyMaxAmount", "bkashEnabled", "nagadEnabled", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator lookup record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Seller account profile and authoritative wallet summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "verifiedBadge": { "type": "boolean" },
+        "availableBalance": { "type": "number" },
+        "pendingBalance": { "type": "number" },
+        "pendingWithdrawAmount": { "type": "number" },
+        "totalEarnings": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "approvedCount": { "type": "number" },
+        "rejectedCount": { "type": "number" },
+        "hasPendingWithdrawal": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "availableBalance", "pendingBalance", "pendingWithdrawAmount", "totalEarnings", "totalWithdrawn", "approvedCount", "rejectedCount", "hasPendingWithdrawal", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Isolated PII record for each user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 200 },
+        "mobile": { "type": "string", "maxLength": 25 },
+        "preferredBkash": { "type": "string", "maxLength": 25 },
+        "preferredNagad": { "type": "string", "maxLength": 25 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "LoginHistory": {
+      "title": "LoginHistory",
+      "description": "Login event audit log scoped under each user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userAgent", "createdAt"]
+    },
+    "Slider": {
+      "title": "Slider",
+      "description": "Homepage hero slider item managed by admin.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 260 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "buttonText": { "type": "string", "maxLength": 40 },
+        "buttonUrl": { "type": "string", "maxLength": 300 },
+        "enabled": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "imageUrl", "enabled", "order", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Admin-defined buying request category with dynamic submission form schema and stock tracking.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 600 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "unitPrice": { "type": "number" },
+        "requiredQuantity": { "type": "number" },
+        "approvedQuantity": { "type": "number" },
+        "reservedQuantity": { "type": "number" },
+        "remainingQuantity": { "type": "number" },
+        "minQuantity": { "type": "number" },
+        "maxQuantity": { "type": "number" },
+        "criteriaDescription": { "type": "string", "maxLength": 2000 },
+        "enabled": { "type": "boolean" },
+        "order": { "type": "number" },
+        "formFields": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "unitPrice", "requiredQuantity", "approvedQuantity", "reservedQuantity", "remainingQuantity", "minQuantity", "maxQuantity", "enabled", "order", "formFields", "createdAt", "updatedAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Seller digital asset submission linked to a buying request category.",
+      "type": "object",
+      "properties": {
+        "submissionCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "rejectionReason": { "type": "string", "maxLength": 500 },
+        "formData": { "type": "object" },
+        "hasUnreadAdmin": { "type": "boolean" },
+        "hasUnreadUser": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionCode", "userId", "userName", "categoryId", "categoryName", "quantity", "unitPrice", "totalAmount", "status", "formData", "hasUnreadAdmin", "hasUnreadUser", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Submission-scoped message exchanged strictly between the seller and admin.",
+      "type": "object",
+      "properties": {
+        "submissionId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "text": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["submissionId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable wallet ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["pending_credit", "approval_release", "rejection_reversal", "withdrawal_hold", "withdrawal_complete", "withdrawal_refund", "fee_deduction"] },
+        "amount": { "type": "number" },
+        "referenceId": { "type": "string", "maxLength": 128 },
+        "description": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "amount", "referenceId", "description", "createdAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Seller payout request via bKash or Nagad.",
+      "type": "object",
+      "properties": {
+        "withdrawalCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "method": { "type": "string", "enum": ["bkash", "nagad"] },
+        "accountNumber": { "type": "string", "maxLength": 25 },
+        "requestedAmount": { "type": "number" },
+        "feeAmount": { "type": "number" },
+        "netAmount": { "type": "number" },
+        "dateKey": { "type": "string", "maxLength": 12 },
+        "status": { "type": "string", "enum": ["pending", "processing", "completed", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["withdrawalCode", "userId", "userName", "method", "accountNumber", "requestedAmount", "feeAmount", "netAmount", "dateKey", "status", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User, admin, or broadcast announcement notification.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["submission", "approval", "rejection", "withdrawal", "announcement"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "title", "message", "type", "read", "createdAt"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable admin action audit trail.",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string", "maxLength": 128 },
+        "adminName": { "type": "string", "maxLength": 100 },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminId", "adminName", "action", "details", "createdAt"]
+    },
+    "Upload": {
+      "title": "Upload",
+      "description": "Validated small compressed image upload attachment.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 120 },
+        "mimeType": { "type": "string", "enum": ["image/png", "image/jpeg", "image/webp"] },
+        "dataUrl": { "type": "string", "maxLength": 200000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fileName", "mimeType", "dataUrl", "createdAt"]
+    },
+    "MetaFlag": {
+      "title": "MetaFlag",
+      "description": "One-time bootstrap sentinel flag.",
+      "type": "object",
+      "properties": {
+        "initialized": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["initialized", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/SiteSettings" }, "description": "Branding and withdrawal configuration docs (site, withdrawals)." },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Admin role directory." },
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Seller profiles and wallet balances." },
+    "/userPrivate/{uid}": { "schema": { "$ref": "#/entities/UserPrivate" }, "description": "Isolated PII records." },
+    "/users/{uid}/loginHistory/{logId}": { "schema": { "$ref": "#/entities/LoginHistory" }, "description": "Per-user login audit history." },
+    "/sliders/{sliderId}": { "schema": { "$ref": "#/entities/Slider" }, "description": "Homepage slider items." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Buying request categories and dynamic forms." },
+    "/submissions/{submissionId}": { "schema": { "$ref": "#/entities/Submission" }, "description": "Asset submissions linked to categories." },
+    "/submissions/{submissionId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Submission-scoped chat thread." },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Immutable wallet ledger transactions." },
+    "/withdrawals/{withdrawalId}": { "schema": { "$ref": "#/entities/Withdrawal" }, "description": "bKash/Nagad payout requests." },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User/admin/broadcast notifications." },
+    "/adminLogs/{logId}": { "schema": { "$ref": "#/entities/AdminLog" }, "description": "Admin audit trail." },
+    "/uploads/{uploadId}": { "schema": { "$ref": "#/entities/Upload" }, "description": "Small compressed image attachments." },
+    "/meta/{docId}": { "schema": { "$ref": "#/entities/MetaFlag" }, "description": "System bootstrap sentinel." }
+  }
+}

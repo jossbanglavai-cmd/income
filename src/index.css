@@ -1,0 +1,73 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Titillium Web", "Hind Siliguri", system-ui, sans-serif;
+  --font-bengali: "Hind Siliguri", "Titillium Web", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-midnight: #060914;
+  --color-deep-navy: #0B1124;
+  --color-navy-card: #101830;
+  --color-electric-purple: #7C3AED;
+  --color-royal-blue: #2563EB;
+  --color-emerald-payout: #10B981;
+}
+
+@layer base {
+  html {
+    font-family: "Titillium Web", "Hind Siliguri", system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Optical compensation for dark mode legibility */
+  .dark body {
+    letter-spacing: 0.008em;
+  }
+
+  /* Crisp subtle custom scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(124, 58, 237, 0.28);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(124, 58, 237, 0.5);
+  }
+}
+
+.glass-surface {
+  @apply bg-white/80 dark:bg-[#0D1429]/75 backdrop-blur-xl border border-slate-200/80 dark:border-indigo-500/15;
+}
+
+.glass-card {
+  @apply bg-white/95 dark:bg-[#0F172F]/85 backdrop-blur-md border border-slate-200/90 dark:border-slate-800/90;
+}
+
+.brand-gradient {
+  background: linear-gradient(135deg, #7C3AED 0%, #2563EB 100%);
+}
+
+.brand-gradient-text {
+  background: linear-gradient(135deg, #A78BFA 0%, #60A5FA 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.soft-glow {
+  box-shadow: 0 0 40px -12px rgba(124, 58, 237, 0.28), 0 0 24px -10px rgba(37, 99, 235, 0.22);
+}
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

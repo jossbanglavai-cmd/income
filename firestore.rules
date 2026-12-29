@@ -1,0 +1,545 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Hardened Global Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'nuhu001nh@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isSafeUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (
+        url == '' ||
+        url.matches('^https://.*') ||
+        url.matches('^http://.*') ||
+        url.matches('^/src/assets/images/.*')
+      );
+    }
+
+    function isOptionalSafeUrl(data, key, maxLen) {
+      return !(key in data) || isSafeUrl(data[key], maxLen);
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['websiteName', 'updatedAt']) &&
+        data.keys().hasOnly(['websiteName', 'tagline', 'headerLogoUrl', 'loginLogoUrl', 'faviconUrl', 'announcement', 'updatedAt']) &&
+        data.websiteName is string && data.websiteName.size() >= 2 && data.websiteName.size() <= 80 &&
+        isOptionalString(data, 'tagline', 160) &&
+        isOptionalSafeUrl(data, 'headerLogoUrl', 500) &&
+        isOptionalSafeUrl(data, 'loginLogoUrl', 500) &&
+        isOptionalSafeUrl(data, 'faviconUrl', 500) &&
+        isOptionalString(data, 'announcement', 280) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWithdrawalSettings(data) {
+      return data.keys().hasAll(['minAmount', 'maxAmount', 'dailyMaxAmount', 'minApprovedSales', 'minEarningsRequired', 'globalFeeType', 'globalFeeValue', 'processingTime', 'bkashEnabled', 'bkashName', 'bkashFeeType', 'bkashFeeValue', 'nagadEnabled', 'nagadName', 'nagadFeeType', 'nagadFeeValue', 'updatedAt']) &&
+        data.keys().hasOnly(['minAmount', 'maxAmount', 'dailyMaxAmount', 'minApprovedSales', 'minEarningsRequired', 'globalFeeType', 'globalFeeValue', 'processingTime', 'bkashEnabled', 'bkashName', 'bkashLogoUrl', 'bkashInstructions', 'bkashFeeType', 'bkashFeeValue', 'nagadEnabled', 'nagadName', 'nagadLogoUrl', 'nagadInstructions', 'nagadFeeType', 'nagadFeeValue', 'updatedAt']) &&
+        data.minAmount is number && data.minAmount >= 0 &&
+        data.maxAmount is number && data.maxAmount >= data.minAmount &&
+        data.dailyMaxAmount is number && data.dailyMaxAmount >= data.minAmount &&
+        data.minApprovedSales is number && data.minApprovedSales >= 0 &&
+        data.minEarningsRequired is number && data.minEarningsRequired >= 0 &&
+        data.globalFeeType in ['fixed', 'percentage'] &&
+        data.globalFeeValue is number && data.globalFeeValue >= 0 &&
+        data.processingTime is string && data.processingTime.size() <= 100 &&
+        data.bkashEnabled is bool &&
+        data.bkashName is string && data.bkashName.size() >= 1 && data.bkashName.size() <= 40 &&
+        isOptionalSafeUrl(data, 'bkashLogoUrl', 500) &&
+        isOptionalString(data, 'bkashInstructions', 500) &&
+        data.bkashFeeType in ['fixed', 'percentage'] &&
+        data.bkashFeeValue is number && data.bkashFeeValue >= 0 &&
+        data.nagadEnabled is bool &&
+        data.nagadName is string && data.nagadName.size() >= 1 && data.nagadName.size() <= 40 &&
+        isOptionalSafeUrl(data, 'nagadLogoUrl', 500) &&
+        isOptionalString(data, 'nagadInstructions', 500) &&
+        data.nagadFeeType in ['fixed', 'percentage'] &&
+        data.nagadFeeValue is number && data.nagadFeeValue >= 0 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'status', 'verifiedBadge', 'availableBalance', 'pendingBalance', 'pendingWithdrawAmount', 'totalEarnings', 'totalWithdrawn', 'approvedCount', 'rejectedCount', 'hasPendingWithdrawal', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'role', 'status', 'verifiedBadge', 'availableBalance', 'pendingBalance', 'pendingWithdrawAmount', 'totalEarnings', 'totalWithdrawn', 'approvedCount', 'rejectedCount', 'hasPendingWithdrawal', 'lastLoginAt', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        isOptionalSafeUrl(data, 'photoURL', 500) &&
+        data.role in ['user', 'admin'] &&
+        data.status in ['active', 'suspended'] &&
+        data.verifiedBadge is bool &&
+        data.availableBalance is number && data.availableBalance >= 0 &&
+        data.pendingBalance is number && data.pendingBalance >= 0 &&
+        data.pendingWithdrawAmount is number && data.pendingWithdrawAmount >= 0 &&
+        data.totalEarnings is number && data.totalEarnings >= 0 &&
+        data.totalWithdrawn is number && data.totalWithdrawn >= 0 &&
+        data.approvedCount is number && data.approvedCount >= 0 &&
+        data.rejectedCount is number && data.rejectedCount >= 0 &&
+        data.hasPendingWithdrawal is bool &&
+        (!( 'lastLoginAt' in data ) || data.lastLoginAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'mobile', 'preferredBkash', 'preferredNagad', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 200 &&
+        isOptionalString(data, 'mobile', 25) &&
+        isOptionalString(data, 'preferredBkash', 25) &&
+        isOptionalString(data, 'preferredNagad', 25) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLoginHistory(data) {
+      return data.keys().hasAll(['uid', 'userAgent', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'userAgent', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.userAgent is string && data.userAgent.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSlider(data) {
+      return data.keys().hasAll(['title', 'imageUrl', 'enabled', 'order', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'subtitle', 'imageUrl', 'buttonText', 'buttonUrl', 'enabled', 'order', 'createdAt', 'updatedAt']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isOptionalString(data, 'subtitle', 260) &&
+        isSafeUrl(data.imageUrl, 500) && data.imageUrl.size() > 0 &&
+        isOptionalString(data, 'buttonText', 40) &&
+        isOptionalString(data, 'buttonUrl', 300) &&
+        data.enabled is bool &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'unitPrice', 'requiredQuantity', 'approvedQuantity', 'reservedQuantity', 'remainingQuantity', 'minQuantity', 'maxQuantity', 'enabled', 'order', 'formFields', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['name', 'description', 'imageUrl', 'unitPrice', 'requiredQuantity', 'approvedQuantity', 'reservedQuantity', 'remainingQuantity', 'minQuantity', 'maxQuantity', 'criteriaDescription', 'enabled', 'order', 'formFields', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isOptionalString(data, 'description', 600) &&
+        isOptionalSafeUrl(data, 'imageUrl', 500) &&
+        data.unitPrice is number && data.unitPrice > 0 &&
+        data.requiredQuantity is number && data.requiredQuantity >= 0 &&
+        data.approvedQuantity is number && data.approvedQuantity >= 0 &&
+        data.reservedQuantity is number && data.reservedQuantity >= 0 &&
+        data.remainingQuantity is number && data.remainingQuantity >= 0 &&
+        data.minQuantity is number && data.minQuantity >= 1 &&
+        data.maxQuantity is number && data.maxQuantity >= data.minQuantity &&
+        isOptionalString(data, 'criteriaDescription', 2000) &&
+        data.enabled is bool &&
+        data.order is number && data.order >= 0 && data.order <= 1000 &&
+        data.formFields is list && data.formFields.size() <= 20 &&
+        (data.formFields.size() == 0 || data.formFields[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSubmission(data) {
+      return data.keys().hasAll(['submissionCode', 'userId', 'userName', 'categoryId', 'categoryName', 'quantity', 'unitPrice', 'totalAmount', 'status', 'formData', 'hasUnreadAdmin', 'hasUnreadUser', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['submissionCode', 'userId', 'userName', 'categoryId', 'categoryName', 'quantity', 'unitPrice', 'totalAmount', 'status', 'rejectionReason', 'formData', 'hasUnreadAdmin', 'hasUnreadUser', 'createdAt', 'updatedAt']) &&
+        data.submissionCode is string && data.submissionCode.size() >= 4 && data.submissionCode.size() <= 32 &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        isValidId(data.categoryId) &&
+        data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 100 &&
+        data.quantity is number && data.quantity >= 1 &&
+        data.unitPrice is number && data.unitPrice > 0 &&
+        data.totalAmount is number && data.totalAmount > 0 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isOptionalString(data, 'rejectionReason', 500) &&
+        data.formData is map && data.formData.size() <= 25 &&
+        data.hasUnreadAdmin is bool &&
+        data.hasUnreadUser is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['submissionId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt']) &&
+        data.keys().hasOnly(['submissionId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt']) &&
+        isValidId(data.submissionId) &&
+        isValidId(data.senderId) &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.senderRole in ['user', 'admin'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1500 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['userId', 'type', 'amount', 'referenceId', 'description', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'type', 'amount', 'referenceId', 'description', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.type in ['pending_credit', 'approval_release', 'rejection_reversal', 'withdrawal_hold', 'withdrawal_complete', 'withdrawal_refund', 'fee_deduction'] &&
+        data.amount is number && data.amount >= 0 &&
+        isValidId(data.referenceId) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll(['withdrawalCode', 'userId', 'userName', 'method', 'accountNumber', 'requestedAmount', 'feeAmount', 'netAmount', 'dateKey', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['withdrawalCode', 'userId', 'userName', 'method', 'accountNumber', 'requestedAmount', 'feeAmount', 'netAmount', 'dateKey', 'status', 'adminNote', 'createdAt', 'updatedAt']) &&
+        data.withdrawalCode is string && data.withdrawalCode.size() >= 4 && data.withdrawalCode.size() <= 32 &&
+        isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        data.method in ['bkash', 'nagad'] &&
+        data.accountNumber is string && data.accountNumber.size() >= 6 && data.accountNumber.size() <= 25 &&
+        data.requestedAmount is number && data.requestedAmount > 0 &&
+        data.feeAmount is number && data.feeAmount >= 0 &&
+        data.netAmount is number && data.netAmount >= 0 &&
+        data.dateKey is string && data.dateKey.size() == 10 &&
+        data.status in ['pending', 'processing', 'completed', 'rejected'] &&
+        isOptionalString(data, 'adminNote', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['recipientId', 'title', 'message', 'type', 'read', 'createdAt']) &&
+        data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.type in ['submission', 'approval', 'rejection', 'withdrawal', 'announcement'] &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminLog(data) {
+      return data.keys().hasAll(['adminId', 'adminName', 'action', 'details', 'createdAt']) &&
+        data.keys().hasOnly(['adminId', 'adminName', 'action', 'details', 'createdAt']) &&
+        isValidId(data.adminId) &&
+        data.adminName is string && data.adminName.size() >= 1 && data.adminName.size() <= 100 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 120 &&
+        data.details is string && data.details.size() >= 1 && data.details.size() <= 400 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUpload(data) {
+      return data.keys().hasAll(['ownerId', 'fileName', 'mimeType', 'dataUrl', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'fileName', 'mimeType', 'dataUrl', 'createdAt']) &&
+        isValidId(data.ownerId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120 &&
+        data.mimeType in ['image/png', 'image/jpeg', 'image/webp'] &&
+        data.dataUrl is string && data.dataUrl.size() <= 200000 &&
+        data.dataUrl.matches('^data:image/(png|jpeg|webp);base64,.*') &&
+        data.createdAt is timestamp;
+    }
+
+    // ---- Collection Rules ----
+
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+
+    match /meta/{docId} {
+      allow get: if isValidId(docId);
+      allow create, update: if isAdmin() && isValidId(docId) &&
+        incoming().keys().hasAll(['initialized', 'updatedAt']) &&
+        incoming().keys().hasOnly(['initialized', 'updatedAt']) &&
+        incoming().initialized is bool &&
+        incoming().updatedAt == request.time;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'site' || settingId == 'withdrawals' || isAdmin());
+      allow create, update: if isAdmin() && isValidId(settingId) && incoming().updatedAt == request.time && (
+        (settingId == 'site' && isValidSiteSettings(incoming())) ||
+        (settingId == 'withdrawals' && isValidWithdrawalSettings(incoming()))
+      );
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminRecord(incoming()) && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() && isValidId(uid) && isOwner(uid) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'user' &&
+        incoming().status == 'active' &&
+        incoming().verifiedBadge == false &&
+        incoming().availableBalance == 0 &&
+        incoming().pendingBalance == 0 &&
+        incoming().pendingWithdrawAmount == 0 &&
+        incoming().totalEarnings == 0 &&
+        incoming().totalWithdrawn == 0 &&
+        incoming().approvedCount == 0 &&
+        incoming().rejectedCount == 0 &&
+        incoming().hasPendingWithdrawal == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Admin management & atomic approval/rejection/withdrawal resolution
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'verifiedBadge', 'status', 'role', 'availableBalance', 'pendingBalance',
+            'pendingWithdrawAmount', 'totalEarnings', 'totalWithdrawn',
+            'approvedCount', 'rejectedCount', 'hasPendingWithdrawal', 'updatedAt'
+          ])) ||
+          // Owner safe profile & login timestamp update
+          (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'lastLoginAt', 'updatedAt'
+          ])) ||
+          // Owner atomic submission reserve (increases pendingBalance only; never touches availableBalance)
+          (isOwner(uid) && existing().status == 'active' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['pendingBalance', 'updatedAt']) &&
+            incoming().pendingBalance > existing().pendingBalance) ||
+          // Owner atomic withdrawal hold (exact conservation: available -> pendingWithdraw, sets lock)
+          (isOwner(uid) && existing().status == 'active' &&
+            existing().hasPendingWithdrawal == false &&
+            incoming().hasPendingWithdrawal == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'availableBalance', 'pendingWithdrawAmount', 'hasPendingWithdrawal', 'updatedAt'
+            ]) &&
+            incoming().availableBalance < existing().availableBalance &&
+            (existing().availableBalance - incoming().availableBalance) == (incoming().pendingWithdrawAmount - existing().pendingWithdrawAmount))
+        );
+
+      allow delete: if false;
+
+      match /loginHistory/{logId} {
+        allow get: if isValidId(uid) && isValidId(logId) && (isOwner(uid) || isAdmin());
+        allow list: if isValidId(uid) && (isOwner(uid) || isAdmin());
+        allow create: if isVerifiedUser() && isValidId(uid) && isValidId(logId) && isOwner(uid) &&
+          isValidLoginHistory(incoming()) &&
+          incoming().uid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /userPrivate/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isVerifiedUser() && isValidId(uid) && (isOwner(uid) || isAdmin()) &&
+        isValidUserPrivate(incoming()) &&
+        incoming().uid == uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /sliders/{sliderId} {
+      allow get: if isValidId(sliderId) && (resource.data.enabled == true || isAdmin());
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isAdmin() && isValidId(sliderId) && isValidSlider(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(sliderId) && isValidSlider(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(sliderId);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if resource.data.enabled == true || isAdmin();
+      allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(categoryId) && isValidCategory(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Atomic seller reservation: only exact remaining -> reserved transfer
+          (existing().enabled == true &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['remainingQuantity', 'reservedQuantity', 'updatedAt']) &&
+            incoming().remainingQuantity < existing().remainingQuantity &&
+            incoming().remainingQuantity >= 0 &&
+            (existing().remainingQuantity - incoming().remainingQuantity) == (incoming().reservedQuantity - existing().reservedQuantity))
+        );
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(submissionId) && isValidSubmission(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().hasUnreadUser == false &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/categories/$(incoming().categoryId)) &&
+        get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.enabled == true &&
+        incoming().quantity >= get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.minQuantity &&
+        incoming().quantity <= get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.maxQuantity &&
+        incoming().unitPrice == get(/databases/$(database)/documents/categories/$(incoming().categoryId)).data.unitPrice &&
+        incoming().totalAmount == incoming().unitPrice * incoming().quantity &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+
+      allow update: if isVerifiedUser() && isValidId(submissionId) && isValidSubmission(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().categoryId == existing().categoryId &&
+        incoming().quantity == existing().quantity &&
+        incoming().unitPrice == existing().unitPrice &&
+        incoming().totalAmount == existing().totalAmount &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Admin approve / reject / read marker
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'rejectionReason', 'hasUnreadAdmin', 'hasUnreadUser', 'updatedAt'
+          ])) ||
+          // Seller chat unread flags only (cannot alter status or amounts)
+          (isOwner(existing().userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'hasUnreadAdmin', 'hasUnreadUser', 'updatedAt'
+          ]))
+        );
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(submissionId) && isValidId(messageId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/submissions/$(submissionId)).data.userId == request.auth.uid
+        );
+        allow list: if isValidId(submissionId) && isSignedIn() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/submissions/$(submissionId)).data.userId == request.auth.uid
+        );
+        allow create: if isVerifiedUser() && isValidId(submissionId) && isValidId(messageId) &&
+          isValidChatMessage(incoming()) &&
+          incoming().submissionId == submissionId &&
+          incoming().senderId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/submissions/$(submissionId)) && (
+            (isAdmin() && incoming().senderRole == 'admin') ||
+            (incoming().senderRole == 'user' && get(/databases/$(database)/documents/submissions/$(submissionId)).data.userId == request.auth.uid)
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(txId) && isValidTransaction(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (incoming().userId == request.auth.uid && incoming().type in ['pending_credit', 'withdrawal_hold'])
+        );
+      allow update, delete: if false;
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(withdrawalId) && isValidWithdrawal(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().netAmount == incoming().requestedAmount - incoming().feeAmount &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.hasPendingWithdrawal == false &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.hasPendingWithdrawal == true;
+      allow update: if isAdmin() && isValidId(withdrawalId) && isValidWithdrawal(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().requestedAmount == existing().requestedAmount &&
+        incoming().feeAmount == existing().feeAmount &&
+        incoming().netAmount == existing().netAmount &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status in ['pending', 'processing'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /notifications/{notifId} {
+      allow get: if isValidId(notifId) && (
+        isAdmin() ||
+        resource.data.recipientId == request.auth.uid ||
+        resource.data.recipientId == 'all'
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.recipientId == request.auth.uid ||
+        resource.data.recipientId == 'all'
+      );
+      allow create: if isVerifiedUser() && isValidId(notifId) && isValidNotification(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (incoming().recipientId == 'admin' && incoming().type in ['submission', 'withdrawal'])
+        );
+      allow update: if isVerifiedUser() && isValidId(notifId) && isValidNotification(incoming()) &&
+        incoming().recipientId == existing().recipientId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']) && (
+          isAdmin() ||
+          existing().recipientId == request.auth.uid
+        );
+      allow delete: if isAdmin() && isValidId(notifId);
+    }
+
+    match /adminLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAdminLog(incoming()) &&
+        incoming().adminId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /uploads/{uploadId} {
+      allow get: if isValidId(uploadId) && isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (isAdmin() || resource.data.ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(uploadId) && isValidUpload(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uploadId);
+    }
+  }
+}
