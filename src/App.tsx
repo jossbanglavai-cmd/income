@@ -11,19 +11,21 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowRight,
+  Bell,
   Home,
   LayoutDashboard,
   Layers,
-  LogOut,
   Moon,
   Shield,
   Sun,
+  User as UserIcon,
   Wallet,
   X,
 } from 'lucide-react';
 import { auth, db, googleProvider } from './lib/firebase';
 import {
   CategoryItem,
+  NotificationItem,
   SiteSettings,
   SliderItem,
   SubmissionItem,
@@ -35,8 +37,8 @@ import {
   DEFAULT_WITHDRAWAL_SETTINGS,
   FALLBACK_SLIDERS,
 } from './lib/defaults';
-import { checkIsAdmin, syncUserOnSignIn } from './lib/services';
-import { formatBDT, sanitizeUrl } from './lib/utils';
+import { checkIsAdmin, markNotificationRead, syncUserOnSignIn } from './lib/services';
+import { formatBDT, formatDateTime, sanitizeUrl } from './lib/utils';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrandMark } from './components/BrandMark';
 import { HeroSlider } from './components/HeroSlider';
@@ -47,7 +49,7 @@ import { SubmissionChatDrawer } from './components/SubmissionChatDrawer';
 import { SellerDashboard } from './components/SellerDashboard';
 import { AdminPanel } from './components/AdminPanel';
 
-type PageView = 'home' | 'dashboard' | 'wallet' | 'admin';
+type PageView = 'home' | 'dashboard' | 'wallet' | 'notifications' | 'profile' | 'admin';
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(true);
@@ -67,6 +69,9 @@ export default function App() {
   );
   const [sliders, setSliders] = useState<SliderItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
+  const [broadcasts, setBroadcasts] = useState<NotificationItem[]>([]);
+  const [userNotifications, setUserNotifications] = useState<NotificationItem[]>([]);
+  const [showHomeNotifications, setShowHomeNotifications] = useState(true);
   const [catFilter, setCatFilter] = useState<'all' | 'available'>('all');
 
   // Active modals/drawers (NO global chat anywhere!)
@@ -228,6 +233,58 @@ export default function App() {
     };
   }, [isAdmin]);
 
+  // Live broadcast & user notifications for the notification strip below the slider
+  useEffect(() => {
+    const uAnn = onSnapshot(
+      query(
+        collection(db, 'notifications'),
+        where('recipientId', '==', 'all'),
+        orderBy('createdAt', 'desc'),
+        limit(5)
+      ),
+      (snap) => {
+        setBroadcasts(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NotificationItem, 'id'>) }))
+        );
+      },
+      () => {}
+    );
+    return () => uAnn();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !fbUser?.uid) {
+      setUserNotifications([]);
+      return;
+    }
+    const uNotif = onSnapshot(
+      query(
+        collection(db, 'notifications'),
+        where('recipientId', '==', fbUser.uid),
+        orderBy('createdAt', 'desc'),
+        limit(5)
+      ),
+      (snap) => {
+        setUserNotifications(
+          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<NotificationItem, 'id'>) }))
+        );
+      },
+      () => {}
+    );
+    return () => uNotif();
+  }, [authReady, fbUser?.uid]);
+
+  const topNotifications = useMemo(() => {
+    return [...userNotifications, ...broadcasts]
+      .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
+      .slice(0, 3);
+  }, [userNotifications, broadcasts]);
+
+  const unreadNotifCount = useMemo(
+    () => userNotifications.filter((n) => !n.read).length,
+    [userNotifications]
+  );
+
   const activeSlides = useMemo(() => {
     const enabled = sliders.filter((s) => s.enabled);
     return enabled.length > 0 ? enabled : FALLBACK_SLIDERS;
@@ -247,10 +304,8 @@ export default function App() {
     try {
       await signInWithPopup(auth, googleProvider);
       setShowAuthModal(false);
-    } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'সাইন ইন করা যায়নি। পুনরায় চেষ্টা করুন।'
-      );
+    } catch {
+      setAuthError('সমস্যা হয়েছে, আবার চেষ্টা করুন।');
     } finally {
       setAuthBusy(false);
     }
@@ -286,16 +341,9 @@ export default function App() {
     }
   };
 
-  const scrollToBuyingRequests = () => {
-    setView('home');
-    setTimeout(() => {
-      document.getElementById('buying-requests')?.scrollIntoView({ behavior: 'smooth' });
-    }, 60);
-  };
-
   return (
     <ErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#060914] dark:text-slate-100 transition-colors duration-200 pb-16 md:pb-0">
+      <div className="min-h-screen flex flex-col overflow-x-clip bg-slate-50 text-slate-900 dark:bg-[#060914] dark:text-slate-100 transition-colors duration-200 pb-20">
         {/* Top Bar — Strict 3-Zone Contract */}
         <header className="sticky top-0 z-30 h-14 md:h-16 glass-surface border-x-0 border-t-0">
           <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
@@ -311,38 +359,9 @@ export default function App() {
               </span>
             </button>
 
-            {/* Zone 2: 4 concise single-line nav links */}
-            <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
-              <button
-                type="button"
-                onClick={() => setView('home')}
-                className={`hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  view === 'home' ? 'text-indigo-600 dark:text-indigo-400 font-semibold' : ''
-                }`}
-              >
-                Home
-              </button>
-              <button
-                type="button"
-                onClick={scrollToBuyingRequests}
-                className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Buying Requests
-              </button>
-              {userProfile && (
-                <button
-                  type="button"
-                  onClick={() => setView('dashboard')}
-                  className={`hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    view === 'dashboard' || view === 'wallet'
-                      ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
-                      : ''
-                  }`}
-                >
-                  Dashboard
-                </button>
-              )}
-              {isAdmin && (
+            {/* Zone 2: Admin-only nav link */}
+            {isAdmin && (
+              <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
                 <button
                   type="button"
                   onClick={() => setView('admin')}
@@ -352,8 +371,8 @@ export default function App() {
                 >
                   Admin
                 </button>
-              )}
-            </nav>
+              </nav>
+            )}
 
             {/* Zone 3: Theme switcher + Primary Auth CTA */}
             <div className="flex items-center gap-2.5 shrink-0">
@@ -366,16 +385,7 @@ export default function App() {
                 {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
 
-              {userProfile ? (
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Logout</span>
-                </button>
-              ) : (
+              {!userProfile && (
                 <button
                   type="button"
                   onClick={() => setShowAuthModal(true)}
@@ -392,13 +402,90 @@ export default function App() {
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-12">
           {view === 'home' && (
             <>
-              {/* Hero Slider */}
+              {/* Compact 16:9 Hero Slider + App Notifications Directly Below */}
               <div className="space-y-4">
                 <HeroSlider slides={activeSlides} onAction={handleSliderAction} />
-                {siteSettings.announcement && (
-                  <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 px-1">
-                    {siteSettings.announcement}
-                  </p>
+
+                {showHomeNotifications && (siteSettings.announcement || topNotifications.length > 0) && (
+                  <section
+                    aria-label="Notifications"
+                    className="w-full max-w-[820px] mx-auto dashboard-kpi !p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-indigo-500/15 border border-indigo-500/25 text-indigo-600 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                          <Bell className="w-3.5 h-3.5" />
+                        </div>
+                        <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                          নোটিফিকেশন ও ঘোষণা
+                        </h2>
+                        {unreadNotifCount > 0 && (
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-400 text-[#060914] shrink-0">
+                            {unreadNotifCount}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {userProfile && (
+                          <button
+                            type="button"
+                            onClick={() => setView('notifications')}
+                            className="text-xs font-semibold text-indigo-600 dark:text-indigo-300 hover:underline whitespace-nowrap cursor-pointer"
+                          >
+                            সব দেখুন
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setShowHomeNotifications(false)}
+                          aria-label="নোটিফিকেশন বন্ধ করুন"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-indigo-500/20 transition-colors cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {siteSettings.announcement && (
+                      <p className="text-xs sm:text-sm text-indigo-700 dark:text-indigo-200 leading-relaxed">
+                        {siteSettings.announcement}
+                      </p>
+                    )}
+
+                    {topNotifications.length > 0 && (
+                      <div className="divide-y divide-slate-200/70 dark:divide-indigo-500/15 pt-1 border-t border-slate-200/70 dark:border-indigo-500/15">
+                        {topNotifications.map((n) => (
+                          <div key={n.id} className="py-2.5 flex items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-2">
+                                {!n.read && userProfile && n.recipientId === userProfile.uid && (
+                                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                                )}
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {n.title}
+                                </p>
+                              </div>
+                              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+                                {n.message}
+                              </p>
+                              <p className="text-[10px] text-slate-400 tabular-nums">
+                                {formatDateTime(n.createdAt)}
+                              </p>
+                            </div>
+                            {!n.read && userProfile && n.recipientId === userProfile.uid && (
+                              <button
+                                type="button"
+                                onClick={() => void markNotificationRead(n)}
+                                className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                              >
+                                পড়া হয়েছে
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </section>
                 )}
               </div>
 
@@ -464,19 +551,15 @@ export default function App() {
                     )}
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
                     {visibleCategories.map((cat) => {
                       const outOfStock = cat.remainingQuantity <= 0;
-                      const pct =
-                        cat.requiredQuantity > 0
-                          ? Math.min(100, Math.round((cat.remainingQuantity / cat.requiredQuantity) * 100))
-                          : 0;
                       return (
                         <article
                           key={cat.id}
                           className="glass-card rounded-2xl overflow-hidden flex flex-col hover:border-purple-500/45 transition-all group"
                         >
-                          <div className="relative h-44 w-full overflow-hidden">
+                          <div className="relative h-28 sm:h-44 w-full overflow-hidden">
                             <SafeImage
                               src={cat.imageUrl}
                               alt={cat.name}
@@ -486,45 +569,31 @@ export default function App() {
                             <div className="absolute inset-0 bg-gradient-to-t from-[#060914]/80 via-transparent to-transparent" />
                           </div>
 
-                          <div className="p-4 flex-1 flex flex-col justify-between gap-4">
-                            <div className="space-y-1.5">
-                              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                                {outOfStock
-                                  ? 'স্টক শেষ'
-                                  : `বাকি ${cat.remainingQuantity} / ${cat.requiredQuantity}টি`}
-                                <span className="mx-1.5" aria-hidden="true">·</span>
-                                Min {cat.minQuantity} – Max {cat.maxQuantity}
+                          <div className="p-3 sm:p-4 flex-1 flex flex-col justify-between gap-2.5 sm:gap-4">
+                            <div className="space-y-1 sm:space-y-1.5 min-w-0">
+                              <p className="text-[10px] sm:text-xs text-indigo-600 dark:text-indigo-300 font-medium tabular-nums truncate">
+                                Min {cat.minQuantity} – Max {cat.maxQuantity}টি
                               </p>
-                              <h3 className="text-base font-bold text-slate-900 dark:text-white leading-snug">
+                              <h3 className="text-xs sm:text-base font-bold text-slate-900 dark:text-white leading-snug line-clamp-1 sm:line-clamp-none">
                                 {cat.name}
                               </h3>
-                              <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                              <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-snug sm:leading-relaxed">
                                 {cat.description}
                               </p>
                             </div>
 
-                            <div className="space-y-3 pt-2 border-t border-slate-200/80 dark:border-slate-800/80">
-                              {/* Smart Stock Progress Line */}
-                              <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full transition-all ${
-                                    outOfStock ? 'bg-rose-500' : 'brand-gradient'
-                                  }`}
-                                  style={{ width: `${pct}%` }}
-                                />
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2">
+                            <div className="pt-2.5 sm:pt-3 border-t border-slate-200/80 dark:border-indigo-500/15">
+                              <div className="flex flex-col items-stretch sm:flex-row sm:items-center justify-between gap-2">
                                 <div>
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">প্রতিটি দর</p>
-                                  <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                  <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400">প্রতিটি দর</p>
+                                  <p className="text-sm sm:text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                                     {formatBDT(cat.unitPrice)}
                                   </p>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => setActiveCategory(cat)}
-                                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer min-h-[40px] ${
+                                  className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap cursor-pointer min-h-[34px] sm:min-h-[40px] ${
                                     outOfStock
                                       ? 'bg-slate-200 dark:bg-slate-800 text-slate-500'
                                       : 'brand-gradient text-white hover:opacity-95'
@@ -542,68 +611,101 @@ export default function App() {
                 )}
               </section>
 
-              {/* How It Works & Payout Transparency */}
-              <section className="grid grid-cols-1 lg:grid-cols-3 gap-6 pt-4">
-                <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-6 py-6 border-t border-b border-slate-200 dark:border-slate-800">
-                  <div className="space-y-2">
-                    <p className="text-xs font-mono font-semibold text-indigo-500">01.</p>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      ক্যাটাগরি ও ক্রাইটেরিয়া দেখুন
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                      অ্যাডমিনের চলমান Buying Request নির্বাচন করে প্রথমে নির্ধারিত শর্ত ও দর যাচাই করুন।
-                    </p>
+              {/* How It Works & Payout Transparency — Mobile & PC Polished */}
+              <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 pt-2">
+                <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                  <div className="glass-card rounded-2xl p-4 sm:p-5 flex sm:flex-col items-start gap-3 sm:gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/25 text-indigo-600 dark:text-indigo-300 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                      01
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+                        ক্যাটাগরি ও ক্রাইটেরিয়া দেখুন
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        অ্যাডমিনের চলমান Buying Request নির্বাচন করে প্রথমে নির্ধারিত শর্ত ও দর যাচাই করুন।
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <p className="text-xs font-mono font-semibold text-indigo-500">02.</p>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      জমা দিন ও চ্যাটে যুক্ত হোন
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                      সাবমিশন সফল হলেই নির্ধারিত স্টক সংরক্ষিত হয় এবং সরাসরি অ্যাডমিনের সাথে চ্যাট বাটন চালু হয়।
-                    </p>
+
+                  <div className="glass-card rounded-2xl p-4 sm:p-5 flex sm:flex-col items-start gap-3 sm:gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-purple-500/15 border border-purple-500/25 text-purple-600 dark:text-purple-300 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                      02
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+                        জমা দিন ও চ্যাটে যুক্ত হোন
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        সাবমিশন সফল হলেই নির্ধারিত স্টক সংরক্ষিত হয় এবং সরাসরি অ্যাডমিনের সাথে চ্যাট বাটন চালু হয়।
+                      </p>
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <p className="text-xs font-mono font-semibold text-emerald-500">03.</p>
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      ওয়ালেট ও bKash/Nagad পেআউট
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                      অ্যাপ্রুভ হলেই আয় Available Balance-এ যুক্ত হয়। যেকোনো সময় bKash বা Nagad-এ উত্তোলন করুন।
-                    </p>
+
+                  <div className="glass-card rounded-2xl p-4 sm:p-5 flex sm:flex-col items-start gap-3 sm:gap-2.5">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                      03
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white leading-snug">
+                        ওয়ালেট ও bKash/Nagad পেআউট
+                      </h3>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        অ্যাপ্রুভ হলেই আয় Available Balance-এ যুক্ত হয়। যেকোনো সময় bKash বা Nagad-এ উত্তোলন করুন।
+                      </p>
+                    </div>
                   </div>
                 </div>
 
                 {/* Live Payout Summary */}
-                <div className="glass-card rounded-2xl p-6 space-y-4">
-                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <div className="dashboard-kpi !p-4 sm:!p-5 space-y-4">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                     সমর্থিত পেমেন্ট মাধ্যম
                   </h3>
-                  <div className="flex items-center gap-4">
+                  <div className="grid grid-cols-2 gap-2.5">
                     {withdrawalSettings.bkashEnabled && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-100/80 dark:bg-[#0B1124]/80 border border-slate-200/80 dark:border-indigo-500/15">
                         <BkashMark logoUrl={withdrawalSettings.bkashLogoUrl} />
-                        <span className="text-sm font-bold">{withdrawalSettings.bkashName}</span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {withdrawalSettings.bkashName}
+                        </span>
                       </div>
                     )}
                     {withdrawalSettings.nagadEnabled && (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-slate-100/80 dark:bg-[#0B1124]/80 border border-slate-200/80 dark:border-indigo-500/15">
                         <NagadMark logoUrl={withdrawalSettings.nagadLogoUrl} />
-                        <span className="text-sm font-bold">{withdrawalSettings.nagadName}</span>
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {withdrawalSettings.nagadName}
+                        </span>
                       </div>
                     )}
                   </div>
-                  <div className="text-xs text-slate-600 dark:text-slate-400 space-y-1 tabular-nums pt-2 border-t border-slate-200 dark:border-slate-800">
-                    <p>ন্যূনতম উত্তোলন: {formatBDT(withdrawalSettings.minAmount)}</p>
-                    <p>দৈনিক সর্বোচ্চ: {formatBDT(withdrawalSettings.dailyMaxAmount)} (মাসিক লিমিট নেই)</p>
-                    <p>প্রসেসিং সময়: {withdrawalSettings.processingTime}</p>
+                  <div className="divide-y divide-slate-200/70 dark:divide-indigo-500/15 text-xs tabular-nums">
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">ন্যূনতম উত্তোলন</span>
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {formatBDT(withdrawalSettings.minAmount)}
+                      </span>
+                    </div>
+                    <div className="py-2 flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">দৈনিক সর্বোচ্চ</span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400 text-right">
+                        {formatBDT(withdrawalSettings.dailyMaxAmount)}
+                      </span>
+                    </div>
+                    <div className="pt-2 flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">প্রসেসিং সময়</span>
+                      <span className="font-semibold text-indigo-600 dark:text-indigo-300 text-right">
+                        {withdrawalSettings.processingTime}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </section>
             </>
           )}
 
-          {(view === 'dashboard' || view === 'wallet') && userProfile && (
+          {(view === 'dashboard' || view === 'wallet' || view === 'notifications' || view === 'profile') && userProfile && (
             <SellerDashboard
               user={userProfile}
               authEmail={fbUser?.email || ''}
@@ -611,7 +713,16 @@ export default function App() {
               withdrawalSettings={withdrawalSettings}
               onSelectCategory={(cat) => setActiveCategory(cat)}
               onOpenChat={(sub) => setActiveChatSubmission(sub)}
-              initialTab={view === 'wallet' ? 'wallet' : 'overview'}
+              onSignOut={() => void handleSignOut()}
+              initialTab={
+                view === 'wallet'
+                  ? 'wallet'
+                  : view === 'notifications'
+                  ? 'notifications'
+                  : view === 'profile'
+                  ? 'profile'
+                  : 'overview'
+              }
             />
           )}
 
@@ -627,16 +738,12 @@ export default function App() {
           )}
         </main>
 
-        {/* Clean Minimal Footer — NO telemetry, NO global chat button, NO support icon */}
-        <footer className="border-t border-slate-200 dark:border-slate-800/80 py-6 mt-8">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-            <p>© {new Date().getFullYear()} {siteSettings.websiteName}. Seller-Only Digital Marketplace.</p>
-            <p>{siteSettings.tagline}</p>
-          </div>
-        </footer>
-
-        {/* Mobile Bottom Thumb Navigation (compact h-14, keeps total sticky < 15% of viewport) */}
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 glass-surface border-x-0 border-b-0 safe-area-bottom grid grid-cols-4 items-center">
+        {/* Bottom Navigation Bar (Full-width on mobile, sleek centered dock on tablet/PC) */}
+        <nav
+          className={`fixed bottom-0 left-0 right-0 z-30 h-14 glass-surface border-x-0 border-b-0 safe-area-bottom grid items-center md:bottom-3 md:left-1/2 md:right-auto md:-translate-x-1/2 md:w-full md:max-w-[460px] md:rounded-2xl md:border md:shadow-[0_14px_38px_-14px_rgba(0,0,0,0.55)] ${
+            isAdmin ? 'grid-cols-5' : 'grid-cols-4'
+          }`}
+        >
           <button
             type="button"
             onClick={() => setView('home')}
@@ -669,17 +776,26 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (isAdmin) setView('admin');
-              else scrollToBuyingRequests();
-            }}
+            onClick={() => (userProfile ? setView('profile') : setShowAuthModal(true))}
             className={`flex flex-col items-center justify-center h-full text-[10px] font-semibold cursor-pointer ${
-              view === 'admin' ? 'text-purple-500' : 'text-slate-500 dark:text-slate-400'
+              view === 'profile' ? 'text-indigo-500' : 'text-slate-500 dark:text-slate-400'
             }`}
           >
-            {isAdmin ? <Shield className="w-5 h-5 mb-0.5" /> : <Layers className="w-5 h-5 mb-0.5" />}
-            <span>{isAdmin ? 'অ্যাডমিন' : 'লিস্ট'}</span>
+            <UserIcon className="w-5 h-5 mb-0.5" />
+            <span>প্রোফাইল</span>
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setView('admin')}
+              className={`flex flex-col items-center justify-center h-full text-[10px] font-semibold cursor-pointer ${
+                view === 'admin' ? 'text-purple-500' : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <Shield className="w-5 h-5 mb-0.5" />
+              <span>অ্যাডমিন</span>
+            </button>
+          )}
         </nav>
 
         {/* Auth Sign-In Modal */}
@@ -717,7 +833,7 @@ export default function App() {
               </div>
 
               {authError && (
-                <p className="text-xs text-rose-500 font-medium">{authError}</p>
+                <p className="text-xs text-purple-600 dark:text-purple-300 font-medium">{authError}</p>
               )}
 
               <button

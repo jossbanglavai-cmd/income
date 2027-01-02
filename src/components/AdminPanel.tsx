@@ -687,7 +687,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <td className="py-3">
                           <div className="flex items-center gap-1.5 font-semibold">
                             <span>{u.displayName}</span>
-                            {u.verifiedBadge && <BadgeCheck className="w-4 h-4 text-emerald-500" />}
                           </div>
                         </td>
                         <td className="py-3 text-right font-mono tabular-nums">

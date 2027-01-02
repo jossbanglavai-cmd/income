@@ -229,33 +229,17 @@ export const SubmissionModal: React.FC<SubmissionModalProps> = ({
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {category.description}
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs">
+                  <div className="grid grid-cols-2 gap-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs">
                     <div>
                       <p className="text-slate-500 dark:text-slate-400">দর (প্রতিটি)</p>
-                      <p className="font-bold text-base text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      <p className="font-bold text-lg text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
                         {formatBDT(category.unitPrice)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500 dark:text-slate-400">মোট প্রয়োজন</p>
-                      <p className="font-bold text-base text-slate-900 dark:text-white tabular-nums">
-                        {category.requiredQuantity}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-slate-500 dark:text-slate-400">রিজার্ভড</p>
-                      <p className="font-bold text-base text-amber-600 dark:text-amber-400 tabular-nums">
-                        {category.reservedQuantity}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-slate-500 dark:text-slate-400">অবশিষ্ট স্টক</p>
-                      <p
-                        className={`font-bold text-base tabular-nums ${
-                          outOfStock ? 'text-rose-500' : 'text-indigo-600 dark:text-indigo-400'
-                        }`}
-                      >
-                        {category.remainingQuantity}
+                      <p className="text-slate-500 dark:text-slate-400">পরিমাণ সীমা</p>
+                      <p className="font-bold text-lg text-indigo-600 dark:text-indigo-300 tabular-nums mt-0.5">
+                        {category.minQuantity} – {category.maxQuantity}টি
                       </p>
                     </div>
                   </div>
@@ -275,9 +259,9 @@ export const SubmissionModal: React.FC<SubmissionModalProps> = ({
               )}
 
               {outOfStock ? (
-                <div className="rounded-xl p-5 bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 flex items-center gap-3 text-sm font-medium">
-                  <AlertCircle className="w-5 h-5 shrink-0" />
-                  <span>এই ক্যাটাগরির স্টক শেষ হয়ে গেছে অথবা বর্তমানে বন্ধ আছে।</span>
+                <div className="rounded-xl p-5 bg-purple-500/10 border border-purple-500/25 text-purple-700 dark:text-purple-200 flex items-center gap-3 text-sm font-medium">
+                  <AlertCircle className="w-5 h-5 shrink-0 text-purple-500" />
+                  <span>এই ক্যাটাগরির জমা নেওয়া বর্তমানে বন্ধ রয়েছে।</span>
                 </div>
               ) : (
                 <form id="dynamic-submission-form" onSubmit={handleSubmit} className="space-y-5">
@@ -326,7 +310,7 @@ export const SubmissionModal: React.FC<SubmissionModalProps> = ({
                         <label className="text-sm font-semibold text-slate-900 dark:text-slate-100 block">
                           {field.label}{' '}
                           {field.required ? (
-                            <span className="text-rose-500">*</span>
+                            <span className="text-purple-500">*</span>
                           ) : (
                             <span className="text-xs font-normal text-slate-400">(ঐচ্ছিক)</span>
                           )}
@@ -394,7 +378,7 @@ export const SubmissionModal: React.FC<SubmissionModalProps> = ({
                   </div>
 
                   {error && (
-                    <div className="rounded-xl px-4 py-3 bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-400 text-xs font-medium">
+                    <div className="rounded-xl px-4 py-3 bg-purple-500/10 border border-purple-500/30 text-purple-700 dark:text-purple-200 text-xs font-medium">
                       {error}
                     </div>
                   )}
